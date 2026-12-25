@@ -1,0 +1,78 @@
+<launch>
+  <!-- plan_manage/launch/test.launch without RViz, odom_visualization and joy_node. Same nodes, names, remaps and
+       parameters otherwise. The joystick is replaced by sim_pilot.py (a stand-in),
+       started by run_demo.sh. -->
+  <arg name="assist" default="true"/>
+  <arg name="bag"/>
+  <arg name="rhotup" default="0.0"/>
+  <arg name="drone_odom" value="odom"/>
+  <arg name="drone_cmd" value="position_cmd"/>
+
+  <node pkg="plan_manage" name="fake_circle_node" type="fake_circle_node" output="screen">
+    <rosparam file="$(find plan_manage)/config/gate.yaml" command="load"/>
+    <remap from="~odometry" to="$(arg drone_odom)"/>
+    <remap from="~circle_odom" to="/circle_odom"/>
+    <param name="map_path" value="$(find plan_manage)/offlines/globalmap.bin"/>
+  </node>
+
+  <node pkg="plan_manage" type="plan_manage" name="plan_manage" output="screen">
+    <rosparam file="$(find plan_manage)/config/gate.yaml" command="load"/>
+    <rosparam file="$(find plan_manage)/config/planner_params.yaml" command="load"/>
+    <!-- rhoTup (weight that keeps the progress time inside the horizon) is read by traj_opt/config.hpp, but it is in no
+         YAML file and has no default. Without this line it holds whatever is in memory, and plan_manage aborts in some
+         of the starts. 0 switches the term off; the value that the authors used is not known to us. -->
+    <param name="rhoTup" type="double" value="$(arg rhotup)"/>
+    <!-- our ablation: corridor and progress terms off, only the pilot's command remains -->
+    <param unless="$(arg assist)" name="pnlCone" value="0.0"/>
+    <param unless="$(arg assist)" name="rhoTProgress" value="0.0"/>
+    <param unless="$(arg assist)" name="rhoTrajProgress" value="0.0"/>
+    <remap from="~odom" to="$(arg drone_odom)"/>
+    <remap from="~trajectory" to="/trajectory"/>
+    <remap from="~desired_yaw" to="/desired_yaw"/>
+    <remap from="~circle_odom" to="/circle_odom"/>
+    <remap from="~joycmd" to="/joy_cmd"/>
+  </node>
+
+  <node pkg="nodelet" type="nodelet" name="manager" args="manager" output="screen">
+    <param name="num_worker_threads" value="16"/>
+  </node>
+
+  <node pkg="nodelet" type="nodelet" name="so3_quadrotor" args="load so3_quadrotor/Nodelet manager" output="screen">
+    <rosparam file="$(find uav_simulator)/config/so3_quadrotor.yaml"/>
+    <param name="simulation_rate" value="1000"/>
+    <param name="init_x" value="0.0"/>
+    <param name="init_y" value="0.0"/>
+    <param name="init_z" value="1.0"/>
+    <remap from="~odom" to="$(arg drone_odom)"/>
+    <remap from="~imu" to="imu"/>
+    <remap from="~so3cmd" to="so3cmd"/>
+    <remap from="~vis" to="vis"/>
+  </node>
+
+  <node pkg="nodelet" type="nodelet" name="so3_controller" args="load so3_controller/Nodelet manager" output="screen">
+    <rosparam file="$(find uav_simulator)/config/so3_controller.yaml"/>
+    <remap from="~odom" to="$(arg drone_odom)"/>
+    <remap from="~imu" to="imu"/>
+    <remap from="~so3cmd" to="so3cmd"/>
+    <remap from="~position_cmd" to="$(arg drone_cmd)"/>
+    <remap from="~joycmd" to="joy_cmd1"/>
+  </node>
+
+  <node pkg="traj_server" type="traj_server_node" name="traj_server" output="screen">
+    <remap from="~/desired_yaw" to="/desired_yaw"/>
+    <remap from="~/position_command" to="$(arg drone_cmd)"/>
+    <remap from="~/traj_command" to="/traj_cmd"/>
+    <remap from="~/odometry" to="$(arg drone_odom)"/>
+    <remap from="~/trajectory" to="/trajectory"/>
+    <param name="mpc_step" value="20"/>
+    <param name="mpc_sample_dt" value="0.05"/>
+  </node>
+
+  <node pkg="joy_to_mavros" type="joy_to_mavros_node" name="joy_to_mavros" output="screen">
+    <rosparam command="load" file="$(find joy_to_mavros)/config/blacksheep.yaml"/>
+    <remap from="~in" to="joy_cmd"/>
+  </node>
+
+  <node pkg="rosbag" type="record" name="recorder" output="log"
+        args="-O $(arg bag) /odom /position_cmd /joy_cmd /circle_odom /desired_yaw /plan_manage/DebugData /plan_manage/OptTime"/>
+</launch>
