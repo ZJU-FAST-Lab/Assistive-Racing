@@ -161,7 +161,9 @@ released threads crashed (15 of the 92 with a much faster joystick message, 1000
   its 20 Hz, and 30 of 30 flights finish (15 with the fast
   joystick message, 5 with the changes of the next paragraph). This is too few flights to prove that the crash is gone: 30 flights of the
   released code can also pass. We did not catch a crash in a debugger, so the cause is likely, not proven.
-- One more flight of this build is not counted: two of our test launches overlapped and the ROS master stopped.
+- Two more runs of this build are not counted, because two of our test scripts overlapped: the second one replaced the
+  program file while the first run (under helgrind) was using it, which ended that run with a bus error, and the ROS master
+  of the second run stopped, so its flight reached the time limit. Both were repeated and ended normally.
 
 **Starting values in the yaw planner.** memcheck reports two more uninitialised values. The branch that sets
 `yaw_finState` (`plan_manage.cpp:764`, `else if (i == N_1 - 1)`) can never be reached, because `if (i < N_1)` comes
